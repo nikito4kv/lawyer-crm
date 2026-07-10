@@ -19,6 +19,11 @@ export async function sendTelegramMessage(settings, text) {
 
   const url = `https://api.telegram.org/bot${settings.botToken}/sendMessage`
 
+  // Ограничиваем ожидание, чтобы при «зависшей» сети запрос не висел бесконечно
+  // (иначе состояние «Отправляем…» в интерфейсе останется навсегда).
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 10000)
+
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -29,6 +34,7 @@ export async function sendTelegramMessage(settings, text) {
         parse_mode: 'HTML',
         disable_web_page_preview: true,
       }),
+      signal: controller.signal,
     })
     const data = await res.json()
     if (!data.ok) {
@@ -36,7 +42,12 @@ export async function sendTelegramMessage(settings, text) {
     }
     return { ok: true }
   } catch (e) {
+    if (e.name === 'AbortError') {
+      return { ok: false, error: 'Превышено время ожидания ответа Telegram' }
+    }
     return { ok: false, error: e.message || 'Сеть недоступна' }
+  } finally {
+    clearTimeout(timer)
   }
 }
 

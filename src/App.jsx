@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import './App.css'
 import StatCards from './components/StatCards.jsx'
 import ClientForm from './components/ClientForm.jsx'
@@ -12,7 +12,9 @@ import {
   loadSettings,
   saveSettings,
   newId,
+  STORAGE_AVAILABLE,
 } from './lib/storage.js'
+import { normalizePhone } from './lib/validation.js'
 import { sendTelegramMessage, buildNewClientMessage } from './lib/telegram.js'
 
 let toastCounter = 0
@@ -24,15 +26,7 @@ export default function App() {
   const [filter, setFilter] = useState('all')
   const [isSettingsOpen, setSettingsOpen] = useState(false)
   const [toasts, setToasts] = useState([])
-
-  // Любое изменение клиентов/настроек тут же сохраняется в localStorage.
-  useEffect(() => {
-    saveClients(clients)
-  }, [clients])
-
-  useEffect(() => {
-    saveSettings(settings)
-  }, [settings])
+  const warnedNoStorage = useRef(false)
 
   const pushToast = useCallback((text, type = 'info') => {
     const id = ++toastCounter
@@ -46,7 +40,46 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }, [])
 
+  // Предупреждаем один раз, если браузер не даёт пользоваться localStorage —
+  // приложение работает, но данные не сохранятся после перезагрузки.
+  useEffect(() => {
+    if (!STORAGE_AVAILABLE && !warnedNoStorage.current) {
+      warnedNoStorage.current = true
+      pushToast(
+        'Хранилище браузера недоступно — данные не сохранятся после перезагрузки',
+        'error',
+      )
+    }
+  }, [pushToast])
+
+  // Любое изменение клиентов/настроек сохраняется в localStorage. Если запись не
+  // удалась (переполнение хранилища) — сообщаем пользователю, а не падаем молча.
+  useEffect(() => {
+    if (STORAGE_AVAILABLE && !saveClients(clients)) {
+      pushToast('Не удалось сохранить: хранилище переполнено', 'error')
+    }
+  }, [clients, pushToast])
+
+  useEffect(() => {
+    if (STORAGE_AVAILABLE && !saveSettings(settings)) {
+      pushToast('Не удалось сохранить настройки', 'error')
+    }
+  }, [settings, pushToast])
+
   function addClient({ name, phone, status }) {
+    // Защита от дубликатов: если телефон заполнен и уже есть клиент с таким же
+    // (по цифрам) номером — просим подтверждение.
+    const normPhone = normalizePhone(phone)
+    if (normPhone) {
+      const dup = clients.find((c) => normalizePhone(c.phone) === normPhone)
+      if (dup) {
+        const ok = window.confirm(
+          `Клиент с телефоном ${phone} уже есть («${dup.name}»). Всё равно добавить?`,
+        )
+        if (!ok) return
+      }
+    }
+
     const client = {
       id: newId(),
       name,
@@ -86,14 +119,15 @@ export default function App() {
   }
 
   // Фильтрация по строке поиска (имя/телефон) и по выбранному статусу.
+  // String(...) — подстраховка на случай нестроковых значений в данных.
   const visibleClients = useMemo(() => {
     const q = query.trim().toLowerCase()
     return clients.filter((c) => {
       if (filter !== 'all' && c.status !== filter) return false
       if (!q) return true
       return (
-        c.name.toLowerCase().includes(q) ||
-        (c.phone || '').toLowerCase().includes(q)
+        String(c.name || '').toLowerCase().includes(q) ||
+        String(c.phone || '').toLowerCase().includes(q)
       )
     })
   }, [clients, query, filter])

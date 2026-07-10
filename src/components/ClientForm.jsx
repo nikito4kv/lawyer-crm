@@ -1,33 +1,40 @@
 import { useState } from 'react'
 import { STATUSES, DEFAULT_STATUS } from '../lib/constants.js'
+import {
+  validateName,
+  validatePhone,
+  NAME_MAX,
+  PHONE_MAX,
+} from '../lib/validation.js'
 
 // Форма добавления нового клиента: имя, телефон, стартовый статус.
 export default function ClientForm({ onAdd }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [status, setStatus] = useState(DEFAULT_STATUS)
-  const [error, setError] = useState('')
+  const [errors, setErrors] = useState({ name: null, phone: null })
 
   function handleSubmit(e) {
     e.preventDefault()
-    const trimmedName = name.trim()
 
-    if (!trimmedName) {
-      setError('Укажите имя клиента')
+    const nameError = validateName(name)
+    const phoneError = validatePhone(phone)
+    if (nameError || phoneError) {
+      setErrors({ name: nameError, phone: phoneError })
       return
     }
 
-    onAdd({ name: trimmedName, phone: phone.trim(), status })
+    onAdd({ name: name.trim(), phone: phone.trim(), status })
 
     // Сбрасываем форму, статус возвращаем к значению по умолчанию.
     setName('')
     setPhone('')
     setStatus(DEFAULT_STATUS)
-    setError('')
+    setErrors({ name: null, phone: null })
   }
 
   return (
-    <form className="client-form" onSubmit={handleSubmit}>
+    <form className="client-form" onSubmit={handleSubmit} noValidate>
       <div className="client-form__row">
         <div className="field field--grow">
           <label className="field__label" htmlFor="cf-name">
@@ -39,11 +46,19 @@ export default function ClientForm({ onAdd }) {
             type="text"
             placeholder="Иван Петров"
             value={name}
+            maxLength={NAME_MAX}
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? 'cf-name-error' : undefined}
             onChange={(e) => {
               setName(e.target.value)
-              if (error) setError('')
+              if (errors.name) setErrors((p) => ({ ...p, name: null }))
             }}
           />
+          {errors.name && (
+            <span id="cf-name-error" className="field__error" role="alert">
+              {errors.name}
+            </span>
+          )}
         </div>
 
         <div className="field">
@@ -56,8 +71,19 @@ export default function ClientForm({ onAdd }) {
             type="tel"
             placeholder="+7 999 123-45-67"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            maxLength={PHONE_MAX}
+            aria-invalid={!!errors.phone}
+            aria-describedby={errors.phone ? 'cf-phone-error' : undefined}
+            onChange={(e) => {
+              setPhone(e.target.value)
+              if (errors.phone) setErrors((p) => ({ ...p, phone: null }))
+            }}
           />
+          {errors.phone && (
+            <span id="cf-phone-error" className="field__error" role="alert">
+              {errors.phone}
+            </span>
+          )}
         </div>
 
         <div className="field">
@@ -82,8 +108,6 @@ export default function ClientForm({ onAdd }) {
           + Добавить клиента
         </button>
       </div>
-
-      {error && <p className="client-form__error">{error}</p>}
     </form>
   )
 }

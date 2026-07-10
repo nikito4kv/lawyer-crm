@@ -208,10 +208,10 @@ select.field__input {
   white-space: nowrap;
 }
 
-.client-form__error {
-  margin: 10px 0 0;
+.field__error {
   color: var(--danger);
-  font-size: 13px;
+  font-size: 12px;
+  margin-top: 2px;
 }
 
 /* ---------- Buttons ---------- */
@@ -351,6 +351,8 @@ select.field__input {
 
 .client-table__name {
   font-weight: 600;
+  overflow-wrap: anywhere;
+  max-width: 320px;
 }
 
 .client-table__phone a {
@@ -441,6 +443,30 @@ select.field__input {
   margin-top: 28px;
 }
 
+/* ---------- Error screen (ErrorBoundary) ---------- */
+.error-screen {
+  max-width: 480px;
+  margin: 80px auto;
+  padding: 32px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.error-screen h1 {
+  font-size: 20px;
+  margin: 0 0 10px;
+}
+
+.error-screen p {
+  color: var(--text-muted);
+  font-size: 14px;
+  margin: 0 0 20px;
+  line-height: 1.5;
+}
+
 /* ---------- Modal ---------- */
 .modal-overlay {
   position: fixed;
@@ -519,9 +545,25 @@ select.field__input {
   background: var(--surface-2);
 }
 
+.modal__footer-left {
+  display: flex;
+  gap: 8px;
+}
+
 .modal__footer-right {
   display: flex;
   gap: 10px;
+}
+
+.modal__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
 }
 
 .switch {
@@ -610,8 +652,10 @@ select.field__input {
   background: var(--text);
   color: #fff;
   padding: 12px 16px;
+  border: none;
   border-radius: var(--radius-sm);
   font-size: 14px;
+  text-align: left;
   box-shadow: var(--shadow-md);
   cursor: pointer;
   max-width: 320px;

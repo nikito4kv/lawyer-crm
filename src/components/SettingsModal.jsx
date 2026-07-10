@@ -1,8 +1,5 @@
-import { useState } from 'react'
-import {
-  sendTelegramMessage,
-  buildTestMessage,
-} from '../lib/telegram.js'
+import { useState, useEffect, useRef } from 'react'
+import { sendTelegramMessage, buildTestMessage } from '../lib/telegram.js'
 
 // Модальное окно настроек Telegram-уведомлений.
 // Токен бота и chat_id вводит сам пользователь; значения хранятся только
@@ -10,6 +7,66 @@ import {
 export default function SettingsModal({ settings, onSave, onClose }) {
   const [form, setForm] = useState(settings)
   const [testState, setTestState] = useState({ status: 'idle', message: '' })
+  const modalRef = useRef(null)
+  const triggerRef = useRef(null)
+  const onCloseRef = useRef(onClose)
+
+  // Держим ссылку на актуальный onClose, чтобы основной эффект мог быть mount-only
+  // (иначе он перезапускался бы на каждый ре-рендер родителя и крал фокус из поля,
+  // которое редактирует пользователь).
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
+
+  // Управление фокусом и клавиатурой: запоминаем элемент, с которого открыли окно,
+  // ставим фокус внутрь, закрываем по Escape, зацикливаем Tab внутри модалки и
+  // возвращаем фокус обратно при закрытии. Выполняется один раз при открытии.
+  useEffect(() => {
+    triggerRef.current = document.activeElement
+
+    const focusable = () =>
+      modalRef.current
+        ? Array.from(
+            modalRef.current.querySelectorAll(
+              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => !el.disabled && el.offsetParent !== null)
+        : []
+
+    // Начальный фокус — на первое интерактивное поле.
+    const first = focusable()[0]
+    if (first) first.focus()
+
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        onCloseRef.current()
+        return
+      }
+      if (e.key === 'Tab') {
+        const items = focusable()
+        if (items.length === 0) return
+        const firstEl = items[0]
+        const lastEl = items[items.length - 1]
+        if (e.shiftKey && document.activeElement === firstEl) {
+          e.preventDefault()
+          lastEl.focus()
+        } else if (!e.shiftKey && document.activeElement === lastEl) {
+          e.preventDefault()
+          firstEl.focus()
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      // Возвращаем фокус на кнопку, с которой открыли окно.
+      if (triggerRef.current && triggerRef.current.focus) {
+        triggerRef.current.focus()
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function update(patch) {
     setForm((prev) => ({ ...prev, ...patch }))
@@ -32,27 +89,36 @@ export default function SettingsModal({ settings, onSave, onClose }) {
     }
   }
 
-  function handleSave() {
+  function handleSubmit(e) {
+    e.preventDefault()
     onSave(form)
     onClose()
+  }
+
+  function handleForget() {
+    update({ telegramEnabled: false, botToken: '', chatId: '' })
   }
 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
         className="modal"
+        ref={modalRef}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="settings-title"
       >
         <div className="modal__header">
-          <h2 className="modal__title">Уведомления в Telegram</h2>
+          <h2 className="modal__title" id="settings-title">
+            Уведомления в Telegram
+          </h2>
           <button className="modal__close" onClick={onClose} aria-label="Закрыть">
             ✕
           </button>
         </div>
 
-        <div className="modal__body">
+        <form className="modal__body" onSubmit={handleSubmit}>
           <label className="switch">
             <input
               type="checkbox"
@@ -71,7 +137,7 @@ export default function SettingsModal({ settings, onSave, onClose }) {
             <input
               id="st-token"
               className="field__input"
-              type="text"
+              type="password"
               placeholder="123456789:AAExample-token-from-BotFather"
               value={form.botToken}
               onChange={(e) => update({ botToken: e.target.value.trim() })}
@@ -110,30 +176,50 @@ export default function SettingsModal({ settings, onSave, onClose }) {
             </ol>
           </details>
 
+          <p className="modal__note">
+            ⚠ Токен хранится в этом браузере (localStorage). Не используйте на
+            общем компьютере. Если токен «засветился» — отзовите его через
+            @BotFather.
+          </p>
+
           {testState.status !== 'idle' && (
-            <p className={`test-result test-result--${testState.status}`}>
+            <p className={`test-result test-result--${testState.status}`} role="status">
               {testState.message}
             </p>
           )}
-        </div>
 
-        <div className="modal__footer">
-          <button
-            className="btn btn--ghost"
-            onClick={handleTest}
-            disabled={!form.botToken || !form.chatId || testState.status === 'loading'}
-          >
-            Отправить тест
-          </button>
-          <div className="modal__footer-right">
-            <button className="btn btn--ghost" onClick={onClose}>
-              Отмена
-            </button>
-            <button className="btn btn--primary" onClick={handleSave}>
-              Сохранить
-            </button>
+          <div className="modal__footer">
+            <div className="modal__footer-left">
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={handleTest}
+                disabled={
+                  !form.botToken || !form.chatId || testState.status === 'loading'
+                }
+              >
+                Отправить тест
+              </button>
+              {(form.botToken || form.chatId) && (
+                <button
+                  type="button"
+                  className="btn btn--ghost-danger"
+                  onClick={handleForget}
+                >
+                  Забыть токен
+                </button>
+              )}
+            </div>
+            <div className="modal__footer-right">
+              <button type="button" className="btn btn--ghost" onClick={onClose}>
+                Отмена
+              </button>
+              <button type="submit" className="btn btn--primary">
+                Сохранить
+              </button>
+            </div>
           </div>
-        </div>
+        </form>
       </div>
     </div>
   )

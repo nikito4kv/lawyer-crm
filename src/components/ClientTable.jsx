@@ -46,7 +46,9 @@ export default function ClientTable({ clients, onChangeStatus, onDelete }) {
                 <td className="client-table__name">{c.name}</td>
                 <td className="client-table__phone">
                   {c.phone ? (
-                    <a href={`tel:${c.phone.replace(/\s/g, '')}`}>{c.phone}</a>
+                    <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>
+                      {c.phone}
+                    </a>
                   ) : (
                     <span className="text-soft">—</span>
                   )}
