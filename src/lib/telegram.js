@@ -9,6 +9,9 @@
 //   2. Написать своему боту любое сообщение.
 //   3. Узнать chat_id (например, через бота @userinfobot).
 
+import { deadlineInfo, formatEventWhen } from './format.js'
+import { nextEvent } from './events.js'
+
 export async function sendTelegramMessage(settings, text) {
   if (!settings?.telegramEnabled) {
     return { ok: false, skipped: true }
@@ -52,13 +55,41 @@ export async function sendTelegramMessage(settings, text) {
 }
 
 // Текст уведомления о новом клиенте.
-export function buildNewClientMessage(client, statusLabel) {
-  return (
-    `🧑‍⚖️ <b>Новый клиент в ЮрCRM</b>\n\n` +
-    `<b>Имя:</b> ${escapeHtml(client.name)}\n` +
-    `<b>Телефон:</b> ${escapeHtml(client.phone || '—')}\n` +
-    `<b>Статус:</b> ${escapeHtml(statusLabel)}`
-  )
+export function buildNewClientMessage(client, statusLabel, categoryLabel = '') {
+  const lines = [
+    `🧑‍⚖️ <b>Новый клиент в ЮрCRM</b>`,
+    ``,
+    `<b>Имя:</b> ${escapeHtml(client.name)}`,
+    `<b>Телефон:</b> ${escapeHtml(client.phone || '—')}`,
+  ]
+  if (client.email) lines.push(`<b>E-mail:</b> ${escapeHtml(client.email)}`)
+  if (categoryLabel) lines.push(`<b>Категория:</b> ${escapeHtml(categoryLabel)}`)
+  lines.push(`<b>Статус:</b> ${escapeHtml(statusLabel)}`)
+  const next = nextEvent(client)
+  if (next) {
+    const note = next.note ? ` (${next.note})` : ''
+    lines.push(
+      `<b>Ближайшее событие:</b> ${escapeHtml(formatEventWhen(next.at) + note)}`,
+    )
+  }
+  return lines.join('\n')
+}
+
+// Дайджест-напоминание о просроченных и сегодняшних событиях. Принимает список
+// клиентов, у которых есть ближайшее событие сегодня или ранее.
+export function buildReminderMessage(clients, now = new Date()) {
+  const lines = [`⏰ <b>ЮрCRM: события на сегодня</b>`, ``]
+  for (const c of clients) {
+    const next = nextEvent(c)
+    if (!next) continue
+    const info = deadlineInfo(next.at, now)
+    const mark = info.severity === 'overdue' ? '🔴' : '🟡'
+    const note = next.note ? ` — ${next.note}` : ''
+    lines.push(
+      `${mark} <b>${escapeHtml(c.name)}</b>: ${escapeHtml(info.label)}${escapeHtml(note)}`,
+    )
+  }
+  return lines.join('\n')
 }
 
 // Тестовое сообщение из панели настроек.
