@@ -26,3 +26,4 @@ dist-ssr
 # OMC operational artifacts (не относятся к проекту)
 .omc/
 .recon/
+.claude/
